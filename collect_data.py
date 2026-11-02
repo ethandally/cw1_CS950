@@ -18,16 +18,20 @@ we dont have a dataset of games played at the same time, but having a streamed i
 millions of rows makes that task surprisingly hard
 """
 
-# collection method
-MONTH, YEAR, SEED = 1, 2025, 67
+MONTH, YEAR = 1, 2025
 
-# collection size (note theres 72 shards in this instance)
-BATCHES_PER_SHARD, BATCH_SIZE = 1, 10
+WRITE_PATH: str = "data/test_raw.parquet"
 
-# writin
-WRITE_PATH: str = "data/games_raw.parquet"
+def get_data_iterator() -> IterableDataset:
+    return load_dataset(
+        "Lichess/standard-chess-games",
+        split = "train",
+        streaming = True,
+        data_files= f"data/year={YEAR}/month={MONTH:02d}/*.parquet",
+        token = TOKEN,
+    )
 
-def iterate_shards(data_iterator: IterableDataset) -> Iterator[tuple[int, IterableDataset]]:
+def _iterate_dataset_to_shard(data_iterator: IterableDataset) -> Iterator[tuple[int, IterableDataset]]:
     """
     iterator that yields which shard youre on, and another iterator to iterate over the rows in that shard
     """
@@ -38,29 +42,39 @@ def iterate_shards(data_iterator: IterableDataset) -> Iterator[tuple[int, Iterab
         yield (shard_idx, shard)
     return None
 
-def batch_iterate(shard: IterableDataset) -> Iterator[list[dict]]:
+def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: int) -> Iterator[pd.DataFrame]:
     """
     iterates over the shard and collects batch_size items
     """
-    for _ in range(0, BATCHES_PER_SHARD):
-        yield list(islice(shard, BATCH_SIZE))
-    return None
+    it = iter(shard)
+    for _ in range(max_batches):
+        rows = list(islice(it, batch_size))
+        if not rows:
+            return
+        yield pd.DataFrame(rows)
+
+def iterate_dataset(data_iterator: IterableDataset, batches_per_shard: int, batch_size: int) -> Iterator[pd.DataFrame]:
+    """
+    iterates over the whole dataset
+    """
+    assert data_iterator.features is not None, "a parquet file was probably not read"
+    schema: pa.Schema = data_iterator.features.arrow_schema
+
+    print(f"==== Collecting '{batches_per_shard * batch_size * data_iterator.n_shards}' games ====")
+
+    for shard_num, shard in _iterate_dataset_to_shard(data_iterator):
+        print(f"starting shard: {shard_num}")
+
+        for batch in _iterate_shard_to_df(shard, batch_size, batches_per_shard):
+            yield batch
 
 if __name__ == "__main__":
-
-    data_iterator: IterableDataset = load_dataset(
-        "Lichess/standard-chess-games",
-        split = "train",
-        streaming = True,
-        data_files= f"data/year={YEAR}/month={MONTH:02d}/*.parquet",
-        token = TOKEN,
-    )
-
+    """
+    only used for collecting a small amount of data to test how to preliminarily clean
+    """
+    data_iterator: IterableDataset = get_data_iterator()
     assert data_iterator.features is not None, "a parquet file was probably not read"
     schema: pa.Schema = data_iterator.features.arrow_schema
     with pq.ParquetWriter(WRITE_PATH, schema=schema, compression="zstd") as writer:
-        print(f"==== Collecting '{BATCHES_PER_SHARD * BATCH_SIZE * data_iterator.n_shards}' rows ====")
-        for shard_num, shard in iterate_shards(data_iterator):
-            print(f"starting shard: {shard_num}")
-            for batch in batch_iterate(shard):
-                writer.write(pa.Table.from_pylist(batch, schema = schema))
+        for df in iterate_dataset(data_iterator, batches_per_shard=1, batch_size=10):
+            writer.write(df)

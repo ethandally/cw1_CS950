@@ -1,24 +1,102 @@
+from datasets import IterableDataset, load_dataset;
 import pandas as pd
 import pyarrow.parquet as pq
 import pyarrow as pa;
+import collect_data;
 
 """
-raw contains: 
-    [
-    'Event', 'Site', 'White', 'Black', 'Result', 'WhiteTitle', 'BlackTitle',
-    'WhiteElo', 'BlackElo', 'WhiteRatingDiff', 'BlackRatingDiff', 'UTCDate',
-    'UTCTime', 'ECO', 'Opening', 'Termination', 'TimeControl', 'movetext'
-    ]
+- we use the dataset iterator from collect_data to additively write to the write path
+
+- it dosent continue from the spot where you left off at the moment
 """
 
-RAW_DATA_PATH: str = "data/games_raw.parquet"
+WRITE_PATH: str = "data/games_clean.parquet"
 
-def clean():
-    table: pd.DataFrame = pd.read_parquet(RAW_DATA_PATH)
-    table = table.drop(["White", "Black", "UTCDate", "UTCTime"], axis="columns")
-    print(f"keys: {table.keys()}")
-    print(f"len: {len(table)}")
-    print(table.head())
+CLEAN_SCHEMA: pa.schema = pa.schema([
+    ("MatchID", pa.string()),
+    ("Event", pa.string()),
+    ("WhiteTitle", pa.string()),
+    ("BlackTitle", pa.string()),
+    ("WhiteElo", pa.int16()),
+    ("BlackElo", pa.int16()),
+    ("ECO", pa.string()),
+    ("Opening", pa.string()),
+    ("OpeningVariation", pa.string()),
+    ("Termination", pa.string()),
+    ("WhiteWon", pa.bool_()),
+    ("BlackWon", pa.bool_()),
+    ("IsDraw", pa.bool_()),
+    ("TimeBase", pa.int16()),
+    ("TimeInc", pa.int16()),
+    ("MoveList", pa.string()),
+])
+
+def parse_movetext(raw_text: str) -> str:
+    # we have no initial space, and theres normally 6 spaces between each move, hence [1::6]
+    return " ".join(raw_text.split(sep=" ")[1::6])
+
+def clean(table: pd.DataFrame) -> pd.DataFrame:
+    """
+    look at cleaning.ipynp to get a sense of how this was created / how it works
+    """
+
+    #create matchID
+    table.insert(0, "MatchID", table["Site"].str.removeprefix("https://lichess.org/"))
+    assert table.duplicated(subset=["Site"]).sum() == 0, "We have a duplicate games"
+
+    #drop irrelevant cols
+    table = table.drop(["White", "Black", "UTCDate", "UTCTime", "UTCDate", "WhiteRatingDiff", "BlackRatingDiff", "Site"], axis="columns")
+
+    #remove bot games
+    table = table[(table["WhiteTitle"] != "BOT") & (table["BlackTitle"] != "BOT")]
+
+    #parse movetext col into a nicer format, and rename the col
+    table["MoveList"] = table["movetext"].map(parse_movetext)
+    table = table.drop(["movetext"], axis="columns")
+
+    #remove links in "Event"
+    table["Event"] = table["Event"].str.split(n=3).str[:3].str.join(" ")
+
+    #split the Opening into two cols
+    split = table["Opening"].str.split(pat=":")
+    table["Opening"] = split.str[0]
+    table["OpeningVariation"] = split.str[1]
+
+    #put the Result into a more malleable form
+    table["WhiteWon"] = table["Result"] == '1-0'
+    table["BlackWon"] = table["Result"] == '0-1'
+    table["IsDraw"] = table["Result"] == '1/2-1/2'
+    table = table.drop(["Result"], axis="columns")
+
+    #turn the time control into an integer data type
+    split = table["TimeControl"].str.split(pat="+")
+    table = table.drop(["TimeControl"], axis="columns")
+    table["TimeBase"] = split.str[0].astype(int)
+    table["TimeInc"] = split.str[1].astype(int)
+
+    #rearrange the cols
+    table = table[[
+        'MatchID',
+        'Event',
+        'WhiteTitle',
+        'BlackTitle',
+        'WhiteElo',
+        'BlackElo',
+        'ECO',
+        'Opening',
+        'OpeningVariation',
+        'Termination',
+        'WhiteWon',
+        'BlackWon',
+        'IsDraw',
+        'TimeBase',
+        'TimeInc',
+        'MoveList',
+    ]]
+
+    return table
 
 if __name__ == "__main__":
-    clean()
+    with pq.ParquetWriter(WRITE_PATH, schema = CLEAN_SCHEMA, compression="zstd") as writer:
+        for df in collect_data.iterate_dataset(collect_data.get_data_iterator(), batches_per_shard=1, batch_size=5):
+            writer.write_table(pa.Table.from_pandas(clean(df), schema=CLEAN_SCHEMA, preserve_index=False))
