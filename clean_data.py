@@ -31,9 +31,14 @@ CLEAN_SCHEMA: pa.schema = pa.schema([
     ("MoveList", pa.string()),
 ])
 
-def parse_movetext(raw_text: str) -> str:
+def _parse_movetext(raw_text: str) -> str:
     # we have no initial space, and theres normally 6 spaces between each move, hence [1::6]
     return " ".join(raw_text.split(sep=" ")[1::6])
+
+def _remove_link(event_str: str) -> str:
+    if len(event_str) > 34:
+        event_str = event_str.rsplit(' ', 1)[0]
+    return event_str
 
 def clean(table: pd.DataFrame) -> pd.DataFrame:
     """
@@ -51,11 +56,11 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
     table = table[(table["WhiteTitle"] != "BOT") & (table["BlackTitle"] != "BOT")]
 
     #parse movetext col into a nicer format, and rename the col
-    table["MoveList"] = table["movetext"].map(parse_movetext)
+    table["MoveList"] = table["movetext"].map(_parse_movetext)
     table = table.drop(["movetext"], axis="columns")
 
     #remove links in "Event"
-    table["Event"] = table["Event"].str.split(n=3).str[:3].str.join(" ")
+    table["Event"] = table["Event"].map(_remove_link)
 
     #split the Opening into two cols
     split = table["Opening"].str.split(pat=":")
@@ -67,6 +72,9 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
     table["BlackWon"] = table["Result"] == '0-1'
     table["IsDraw"] = table["Result"] == '1/2-1/2'
     table = table.drop(["Result"], axis="columns")
+
+    #dropping time control that dosent match the 'int+int' pattern, i.e '-' stands for no TC etc, and i want 'regular' games
+    table = table[table["TimeControl"].str.fullmatch(r"\d+\+\d+", na=False)].copy()
 
     #turn the time control into an integer data type
     split = table["TimeControl"].str.split(pat="+")
@@ -98,5 +106,5 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":
     with pq.ParquetWriter(WRITE_PATH, schema = CLEAN_SCHEMA, compression="zstd") as writer:
-        for df in collect_data.iterate_dataset(collect_data.get_data_iterator(), batches_per_shard=1, batch_size=5):
+        for df in collect_data.iterate_dataset(collect_data.get_data_iterator(), batches_per_shard=1, batch_size=2000):
             writer.write_table(pa.Table.from_pandas(clean(df), schema=CLEAN_SCHEMA, preserve_index=False))
