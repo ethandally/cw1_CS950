@@ -1,4 +1,5 @@
 from datasets import IterableDataset, load_dataset;
+import re
 import pandas as pd
 import pyarrow.parquet as pq
 import pyarrow as pa;
@@ -29,11 +30,32 @@ CLEAN_SCHEMA: pa.schema = pa.schema([
     ("TimeBase", pa.int16()),
     ("TimeInc", pa.int16()),
     ("MoveList", pa.string()),
+    ("EvalList", pa.string()),
 ])
 
-def _parse_movetext(raw_text: str) -> str:
-    # we have no initial space, and theres normally 6 spaces between each move, hence [1::6]
-    return " ".join(raw_text.split(sep=" ")[1::6])
+def _parse_moves(raw_text: str) -> str:
+    if "%eval" in raw_text:
+        to_return = ""
+        for mv in raw_text.split(sep=" ")[1::8]:
+            for suff in ["?", "??", "?!", "!", "!!", "!?"]:
+                mv = mv.removesuffix(suff)
+            to_return += f" {mv}"
+        return to_return.strip()
+    else:
+        return " ".join(raw_text.split(sep=" ")[1::6])
+
+def _parse_eval_number(raw_text: str) -> str | None:
+    if "%eval" in raw_text:
+        evals_raw = raw_text.split(sep=" ")[4::8]
+        moves_raw = raw_text.split(sep=" ")[1::8]
+        annotations = [
+            match.group() if (match := re.search(r"[!?]+$", move)) else ""
+            for move in moves_raw
+        ]
+        evals = [f"{e.removesuffix("]")}{m}" for e, m in zip(evals_raw, annotations)][0:-1]
+        return " ".join(evals)
+    else:
+        return None
 
 def _remove_link(event_str: str) -> str:
     if len(event_str) > 34:
@@ -55,8 +77,9 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
     #remove bot games
     table = table[(table["WhiteTitle"] != "BOT") & (table["BlackTitle"] != "BOT")]
 
-    #parse movetext col into a nicer format, and rename the col
-    table["MoveList"] = table["movetext"].map(_parse_movetext)
+    #parse movetext col into a nicer format, and rename the col, same for EvalList
+    table["MoveList"] = table["movetext"].map(_parse_moves)
+    table["EvalList"] = table["movetext"].map(_parse_eval_number)
     table = table.drop(["movetext"], axis="columns")
 
     #remove links in "Event"
@@ -100,6 +123,7 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
         'TimeBase',
         'TimeInc',
         'MoveList',
+        'EvalList'
     ]]
 
     return table
