@@ -1,0 +1,214 @@
+\documentclass[10pt, a4paper]{article}
+
+\usepackage[top=1.5cm, bottom=1.5cm, left=1.5cm, right=1.5cm]{geometry}
+\usepackage[parfill]{parskip}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb, amsfonts, amsthm}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage{float}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+]{hyperref}
+
+
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codekw}{RGB}{0,92,197}
+\definecolor{codebuiltin}{RGB}{111,66,193}
+\definecolor{codefunc}{RGB}{0,128,128}
+\definecolor{codecomment}{RGB}{106,115,125}
+\definecolor{codestring}{RGB}{16,2,166}
+\definecolor{codedeco}{RGB}{215,58,73}
+
+\lstdefinestyle{pycode}{
+    language=Python,
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{codekw}\bfseries,
+    keywordstyle=[2]\color{codebuiltin},
+    keywordstyle=[3]\color{codefunc},
+    keywordstyle=[4]\color{codedeco},
+    commentstyle=\color{codecomment}\itshape,
+    stringstyle=\color{codestring},
+    morekeywords=[2]{self, cls, True, False, None, print, len, range, enumerate,
+                     isinstance, list, dict, set, tuple, int, str, float, bool,
+                     Any, List, Exception, line, Line, Heap, Prediction, Station},
+    morekeywords=[3]{__init__, __repr__, push, push_raw, get, values, is_empty, pop, peek, insert, bubble_up,
+                     bubble_down, heapify, ksmallest, search_by_prefix, add_word},
+    morekeywords=[4]{@classmethod, @staticmethod, @property, exceptions, HeapError, LineError, TrieError, TubeError, LatLongError, NetworkError, ParseZonesError, PredictionError, DataStructureError},
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=single,
+    rulecolor=\color{gray!40},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    xleftmargin=1.5em,
+    framexleftmargin=1.5em,
+    showstringspaces=false,
+    tabsize=4,
+    columns=fullflexible,
+    keepspaces=true,
+    aboveskip=1em,
+    belowskip=1em,
+}
+
+\lstset{style=pycode}
+
+% Edit these values
+\newcommand{\studentname}{Ethan Dally}
+\newcommand{\userid}{u5830513}
+
+\title{\userid{} CS950 Coursework 1 Report}
+\author{
+    Name: \studentname\\[1em]
+    Warwick ID: \userid
+}
+\date{}
+
+\begin{document}
+
+\maketitle
+\hrule
+
+\section*{Overview}
+    The data analysis done in this report is based off the publicly avaliable Lichess chess games data found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of (mostly) rated games played on \href{https://lichess.org}{lichess.org}
+
+    In its entirety, the dataset is $2.63TB$ big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
+
+\section*{Data Collection}
+
+    \subsection{Getting the Data Into Python}
+        \begin{itemize}
+
+            \item The official host for this data partitions the downloads by month, which equates to about ~30gb per download. This isnt very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
+
+            \item Streaming the data introduces another problem, we can only read games from the dataset in order, which in our case means in chronological order. Though unlikely, this could introduce sampling bias. This has been partially counteracted by taking games from the start of each of the 72 shards the data is split into on the database. Which is close enough to uniform sampling for me.
+
+            \item Data is also requested in batches of $10,000$ at a time for efficiency and more efficient storage (see below).
+
+        \end{itemize}
+
+        \begin{lstlisting} 
+
+def _iterate_dataset_to_shard(data_iterator: IterableDataset) -> Iterator[tuple[int, IterableDataset]]:
+    """
+    iterator that yields which shard youre on, and another iterator to iterate over the rows in that shard
+    """
+    n_shards: int = data_iterator.n_shards
+    for shard_idx in range(0, n_shards):
+        shard: IterableDataset = data_iterator.shard(num_shards = n_shards, index = shard_idx)
+        # shard = shard.shuffle(seed = seed + shard_idx, buffer_size = shard_buffer)
+        yield (shard_idx, shard)
+    return None
+
+def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: int) -> Iterator[pd.DataFrame]:
+    """
+    iterates over the shard and collects batch_size items
+    """
+    it = iter(shard)
+    for _ in range(max_batches):
+        rows = list(islice(it, batch_size))
+        if not rows:
+            return
+        yield pd.DataFrame(rows)
+
+        \end{lstlisting}
+
+
+    \subsection{Cleaning the Data}
+        \begin{itemize}
+            \item  The the batches of streamed data are recieved as a \texttt{pandas dataframe} with 18 columns. Most columns are removed or transformed and checked for inconsistencies, then compressed back into a \texttt{.parquet} file and appended to the end of a file path locally.
+
+            \item  Batching the data in large chunks is relevant to filesize, as parquet seems to only compress each appended dataframe rather than the file as a whole. At large sizes we can fit about $100,000$ games in $10mb$ with this method.
+        \end{itemize}
+
+        \begin{lstlisting}
+def clean(table: pd.DataFrame) -> pd.DataFrame:
+    """ look at cleaning.ipynp to get a further sense of how this was created / how it works """
+
+    #create matchID
+    table.insert(0, "MatchID", table["Site"].str.removeprefix("https://lichess.org/"))
+    assert table.duplicated(subset=["Site"]).sum() == 0, "We have a duplicate games"
+
+    #drop irrelevant cols
+    table = table.drop(["White", "Black", "UTCDate", "UTCTime", "UTCDate", "WhiteRatingDiff", "BlackRatingDiff", "Site"], axis="columns")
+
+    #remove bot games
+    table = table[(table["WhiteTitle"] != "BOT") & (table["BlackTitle"] != "BOT")]
+
+    #parse movetext col into a nicer format, and rename the col, same for EvalList
+    table["MoveList"] = table["movetext"].map(_parse_moves)
+    table["EvalList"] = table["movetext"].map(_parse_eval_number)
+    table = table.drop(["movetext"], axis="columns")
+
+    #remove links in "Event"
+    table["Event"] = table["Event"].map(_remove_link)
+
+    #split the Opening into two cols
+    split = table["Opening"].str.split(pat=":")
+    table["Opening"] = split.str[0]
+    table["OpeningVariation"] = split.str[1]
+
+    #put the Result into a more malleable form
+    table["WhiteWon"] = table["Result"] == '1-0'
+    table["BlackWon"] = table["Result"] == '0-1'
+    table["IsDraw"] = table["Result"] == '1/2-1/2'
+    table = table.drop(["Result"], axis="columns")
+
+    #dropping time control that dosent match the 'int+int' pattern, i.e '-' stands for no TC etc, and i want 'regular' games
+    table = table[table["TimeControl"].str.fullmatch(r"\d+\+\d+", na=False)].copy()
+
+    #turn the time control into an integer data type
+    split = table["TimeControl"].str.split(pat="+")
+    table = table.drop(["TimeControl"], axis="columns")
+    table["TimeBase"] = split.str[0].astype(int)
+    table["TimeInc"] = split.str[1].astype(int)
+
+    #rearrange the cols
+    table = table[[
+        'MatchID',
+        'Event',
+        ...
+        'MoveList',
+        'EvalList'
+    ]]
+
+    return table
+
+        \end{lstlisting}
+
+    \subsection{Dataset Exploration}
+        \begin{itemize}
+            \item The first thing to do is to understand our data. \ref{fig:fig1} shows some natural questions someone would ask about the data. For instance, we can see the average game elo was around $1700$.
+        \end{itemize}
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=1\textwidth]{../graphs/fig1.png}
+            \caption{Basic Dataset Graphs}
+            \label{fig:fig1}
+        \end{figure}
+        \begin{itemize}
+            \item One interesting discovery is the \texttt{Captures Per Game}, which *almost* follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
+        \end{itemize}
+
+    \subsection{Heatmap of Squares}
+        \begin{itemize}
+            \item The left graph is to be expected, the best positions in chess being central, therefore more contested, and $c3, c6, f3, f6$ being popular at they are the best first move for the knights.
+        \end{itemize}
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.8\textwidth]{../graphs/fig2.png}
+            \caption{Move Heatmap Graphs}
+            \label{fig:fig2}
+        \end{figure}
+        \begin{itemize}
+            \item Whats interesting is the popularity of the $A$ file on the promotion graph. This is likely due to the popularity of Kingside castling, as seen in \ref{fig:fig1}, towards the H file, making it more risky to move the pawns on those files.
+        \end{itemize}
+\end{document}

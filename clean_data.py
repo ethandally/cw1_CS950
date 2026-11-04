@@ -63,9 +63,7 @@ def _remove_link(event_str: str) -> str:
     return event_str
 
 def clean(table: pd.DataFrame) -> pd.DataFrame:
-    """
-    look at cleaning.ipynp to get a sense of how this was created / how it works
-    """
+    """ look at cleaning.ipynp to get a further sense of how this was created / how it works """
 
     #create matchID
     table.insert(0, "MatchID", table["Site"].str.removeprefix("https://lichess.org/"))

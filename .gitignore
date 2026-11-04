@@ -3,3 +3,10 @@
 __pycache__
 hf_token.py
 data
+report.aux
+report/report.fdb_latexmk
+.gitignore
+report/report.fls
+report/report.log
+report/report.out
+report/report.synctex.gz
