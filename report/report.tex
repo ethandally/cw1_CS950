@@ -1,6 +1,6 @@
 \documentclass[10pt, a4paper]{article}
 
-\usepackage[top=1.5cm, bottom=1.5cm, left=1.5cm, right=1.5cm]{geometry}
+\usepackage[top=1.5cm, bottom=1.5cm, left=2cm, right=2cm]{geometry}
 \usepackage[parfill]{parskip}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath, amssymb, amsfonts, amsthm}
@@ -65,7 +65,7 @@
 \newcommand{\studentname}{Ethan Dally}
 \newcommand{\userid}{u5830513}
 
-\title{\userid{} CS950 Coursework 1 Report}
+\title{Does How a Chess Game is Played Reveal Information About the Player?}
 \author{
     Name: \studentname\\[1em]
     Warwick ID: \userid
@@ -77,19 +77,19 @@
 \maketitle
 \hrule
 
-\section*{Overview}
-    The data analysis done in this report is based off the publicly avaliable Lichess chess games data found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of (mostly) rated games played on \href{https://lichess.org}{lichess.org}
+\section{Overview}
+    The data analysis done in this report is based off the publicly avaliable Lichess chess games data found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of rated, unrated, and tournament games played on \href{https://lichess.org}{lichess.org}.
 
-    In its entirety, the dataset is $2.63TB$ big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
+    The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
 
-\section*{Data Collection}
+\section{Data Collection}
 
     \subsection{Getting the Data Into Python}
         \begin{itemize}
 
-            \item The official host for this data partitions the downloads by month, which equates to about ~30gb per download. This isnt very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
+            \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in order, which in our case means in chronological order. Though unlikely, this could introduce sampling bias. This has been partially counteracted by taking games from the start of each of the 72 shards the data is split into on the database. Which is close enough to uniform sampling for me.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in order (chronological order), which could introduce sampling bias. This has been counteracted by iterating evenly from start of each of the 72 shards the data is split into on the database. Which produces close to a uniform sample.
 
             \item Data is also requested in batches of $10,000$ at a time for efficiency and more efficient storage (see below).
 
@@ -123,74 +123,60 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
 
 
     \subsection{Cleaning the Data}
+
         \begin{itemize}
             \item  The the batches of streamed data are recieved as a \texttt{pandas dataframe} with 18 columns. Most columns are removed or transformed and checked for inconsistencies, then compressed back into a \texttt{.parquet} file and appended to the end of a file path locally.
 
             \item  Batching the data in large chunks is relevant to filesize, as parquet seems to only compress each appended dataframe rather than the file as a whole. At large sizes we can fit about $100,000$ games in $10mb$ with this method.
         \end{itemize}
 
-        \begin{lstlisting}
-def clean(table: pd.DataFrame) -> pd.DataFrame:
-    """ look at cleaning.ipynp to get a further sense of how this was created / how it works """
+        \begin{table}[ht]
+            \centering
+            \caption{Summary of data cleaning steps.}
+            \label{tab:cleaning}
+            \begin{tabular}{l p{8cm}}
+                \hline
+                \textbf{Step} & \textbf{Reason} \\
+                \hline
+                Extract the Match ID &
+                Easily check for duplicate games in the dataset if they exist. \\
 
-    #create matchID
-    table.insert(0, "MatchID", table["Site"].str.removeprefix("https://lichess.org/"))
-    assert table.duplicated(subset=["Site"]).sum() == 0, "We have a duplicate games"
+                Drop the Irrelevant Columns &
+                For more efficient storage so we can store more games. \\
 
-    #drop irrelevant cols
-    table = table.drop(["White", "Black", "UTCDate", "UTCTime", "UTCDate", "WhiteRatingDiff", "BlackRatingDiff", "Site"], axis="columns")
+                Bot filtering &
+                We're only looking to evaluate human trends within chess games. \\
 
-    #remove bot games
-    table = table[(table["WhiteTitle"] != "BOT") & (table["BlackTitle"] != "BOT")]
+                Extract the move sequence &
+                Since it's stored in piece game notation, it would be too complex to do data analysis on the data otherwise. \\
 
-    #parse movetext col into a nicer format, and rename the col, same for EvalList
-    table["MoveList"] = table["movetext"].map(_parse_moves)
-    table["EvalList"] = table["movetext"].map(_parse_eval_number)
-    table = table.drop(["movetext"], axis="columns")
+                Extract the stockfish analysis &
+                Same reason as above. \\
 
-    #remove links in "Event"
-    table["Event"] = table["Event"].map(_remove_link)
+                Clean up Event &
+                The events contain information like specific tournaments, the data has been bucketed so it can be compared. \\
 
-    #split the Opening into two cols
-    split = table["Opening"].str.split(pat=":")
-    table["Opening"] = split.str[0]
-    table["OpeningVariation"] = split.str[1]
+                Split Opening \& Opening Variation &
+                Can be consistently done since theres a delimiter and makes the data easier to work with later. \\
 
-    #put the Result into a more malleable form
-    table["WhiteWon"] = table["Result"] == '1-0'
-    table["BlackWon"] = table["Result"] == '0-1'
-    table["IsDraw"] = table["Result"] == '1/2-1/2'
-    table = table.drop(["Result"], axis="columns")
+                Split Time Control Variables &
+                Same reason as above. \\
 
-    #dropping time control that dosent match the 'int+int' pattern, i.e '-' stands for no TC etc, and i want 'regular' games
-    table = table[table["TimeControl"].str.fullmatch(r"\d+\+\d+", na=False)].copy()
+                Result into Binary Cols &
+                Same reason as above.
 
-    #turn the time control into an integer data type
-    split = table["TimeControl"].str.split(pat="+")
-    table = table.drop(["TimeControl"], axis="columns")
-    table["TimeBase"] = split.str[0].astype(int)
-    table["TimeInc"] = split.str[1].astype(int)
-
-    #rearrange the cols
-    table = table[[
-        'MatchID',
-        'Event',
-        ...
-        'MoveList',
-        'EvalList'
-    ]]
-
-    return table
-
-        \end{lstlisting}
+                \cr
+                \hline
+            \end{tabular}
+        \end{table}
 
     \subsection{Dataset Exploration}
         \begin{itemize}
-            \item The first thing to do is to understand our data. \ref{fig:fig1} shows some natural questions someone would ask about the data. For instance, we can see the average game elo was around $1700$.
+            \item The first thing to do is to understand how the games as a whole are played in the dataset, and who the players within our dataset are. Fig: \ref{fig:fig1} shows some natural questions someone could ask about the data.
         \end{itemize}
         \begin{figure}[H]
             \centering
-            \includegraphics[width=1\textwidth]{../graphs/fig1.png}
+            \includegraphics[width=1\textwidth]{../graphs/fig5.png}
             \caption{Basic Dataset Graphs}
             \label{fig:fig1}
         \end{figure}
@@ -198,7 +184,7 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
             \item One interesting discovery is the \texttt{Captures Per Game}, which *almost* follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
         \end{itemize}
 
-    \subsection{Heatmap of Squares}
+    \subsection{Do Better Players Move Their Pawns Differently?}
         \begin{itemize}
             \item The left graph is to be expected, the best positions in chess being central, therefore more contested, and $c3, c6, f3, f6$ being popular at they are the best first move for the knights.
         \end{itemize}
@@ -211,4 +197,27 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
         \begin{itemize}
             \item Whats interesting is the popularity of the $A$ file on the promotion graph. This is likely due to the popularity of Kingside castling, as seen in \ref{fig:fig1}, towards the H file, making it more risky to move the pawns on those files.
         \end{itemize}
+
+    \section{T-SNE Analysis of Data}
+
+        Theres various variables we can use with T-SNE to try group our data. 
+
+        \subsection{Outcome Highlighted}
+            Here the input variables are: AvgElo, EloDiff, MovesCount, CaptureCount, CheckCount, CastledQS, CastledKS. And colouring by Outcome of the game.
+            \begin{figure}[H]
+                \centering
+                \includegraphics[width=0.8\textwidth]{../graphs/fig4.png}
+                \caption{Move Heatmap Graphs}
+                \label{fig:fig4}
+            \end{figure}
+
+        \subsection{Openings Highlighted}
+            Here the input variables are: Result, AvgElo, EloDiff, MovesCount, CaptureCount, CheckCount, CastledQS, CastledKS. And colouring by Outcome of the game.
+            \begin{figure}[H]
+                \centering
+                \includegraphics[width=0.8\textwidth]{../graphs/fig3.png}
+                \caption{Move Heatmap Graphs}
+                \label{fig:fig3}
+            \end{figure}
+
 \end{document}
