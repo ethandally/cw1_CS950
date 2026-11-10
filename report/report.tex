@@ -198,18 +198,19 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \item Whats interesting is the popularity of the $A$ file on the promotion graph. This is likely due to the popularity of Kingside castling, as seen in \ref{fig:fig1}, towards the H file, making it more risky to move the pawns on those files.
         \end{itemize}
 
-    \section{T-SNE Analysis of Data}
+    \section{Can the Elo of a Player be Predicted with T-SNE}
 
-        Theres various variables we can use with T-SNE to try group our data. 
+        \begin{itemize}
+            \item Here I've coloured T-SNE by the player's elo, and producing the graph with variables: EloDiff Result PliesCount CaptureCount CheckCount WhiteWon CastledQS CastledKS.
+            \item The elo cutoffs are 1000, 1350, 1750, 2300
+        \end{itemize}
 
-        \subsection{Outcome Highlighted}
-            Here the input variables are: AvgElo, EloDiff, MovesCount, CaptureCount, CheckCount, CastledQS, CastledKS. And colouring by Outcome of the game.
-            \begin{figure}[H]
-                \centering
-                \includegraphics[width=0.8\textwidth]{../graphs/fig4.png}
-                \caption{Move Heatmap Graphs}
-                \label{fig:fig4}
-            \end{figure}
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.8\textwidth]{../graphs/fig6.png}
+            \caption{Move Heatmap Graphs}
+            \label{fig:fig4}
+        \end{figure}
 
         \subsection{Openings Highlighted}
             Here the input variables are: Result, AvgElo, EloDiff, MovesCount, CaptureCount, CheckCount, CastledQS, CastledKS. And colouring by Outcome of the game.
