@@ -128,5 +128,5 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":
     with pq.ParquetWriter(WRITE_PATH, schema = CLEAN_SCHEMA, compression="zstd") as writer:
-        for df in collect_data.iterate_dataset(collect_data.get_data_iterator(), batches_per_shard=1, batch_size=2000):
+        for df in collect_data.iterate_dataset(collect_data.get_data_iterator(), batches_per_shard=1, batch_size=20_000):
             writer.write_table(pa.Table.from_pandas(clean(df), schema=CLEAN_SCHEMA, preserve_index=False))

@@ -78,7 +78,7 @@
 \hrule
 
 \section{Overview}
-    The data analysis done in this report is based off the publicly avaliable Lichess chess games data found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of rated, unrated, and tournament games played on \href{https://lichess.org}{lichess.org}.
+    The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of rated, unrated, and tournament games played on \href{https://lichess.org}{lichess.org}.
 
     The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
 
@@ -87,11 +87,11 @@
     \subsection{Getting the Data Into Python}
         \begin{itemize}
 
-            \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
+            \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in order (chronological order), which could introduce sampling bias. This has been counteracted by iterating evenly from start of each of the 72 shards the data is split into on the database. Which produces close to a uniform sample.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in order (chronological order), which could introduce sampling bias. This has been counteracted by iterating evenly from the start of each of the 72 shards the data is split into on the database. Which produces close to a uniform sample.
 
-            \item Data is also requested in batches of $10,000$ at a time for efficiency and more efficient storage (see below).
+            \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
         \end{itemize}
 
@@ -104,7 +104,6 @@ def _iterate_dataset_to_shard(data_iterator: IterableDataset) -> Iterator[tuple[
     n_shards: int = data_iterator.n_shards
     for shard_idx in range(0, n_shards):
         shard: IterableDataset = data_iterator.shard(num_shards = n_shards, index = shard_idx)
-        # shard = shard.shuffle(seed = seed + shard_idx, buffer_size = shard_buffer)
         yield (shard_idx, shard)
     return None
 
@@ -120,7 +119,6 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
         yield pd.DataFrame(rows)
 
         \end{lstlisting}
-
 
     \subsection{Cleaning the Data}
 
@@ -183,7 +181,7 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \label{fig:fig1}
         \end{figure}
         \begin{itemize}
-            \item One interesting discovery is the \texttt{Captures Per Game}, which *almost* follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
+            \item One interesting discovery is the \texttt{Captures Per Game}, almost follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
         \end{itemize}
 
 \section{Do Better Players Move their Pieces Differently?}
@@ -221,13 +219,15 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
         \begin{itemize}
             \item We can see that the low elo band has a mostly equal distribution on the center 4 squares, whereas in the high elo band we have a disproporionate amount of moves on d4, and fewer moves on e5.
             \item My guess is this is perhaps because of a popularity of specific openings at high elos. For instance, the sicilian openings generally have lots of captures on d4.
-            \item ...
         \end{itemize}
+
+
+        \vspace{0.5cm}
 
     \subsection{Popular Openings by Elo}
 
         \begin{itemize}
-            \item Here is the popular openings banded by elo, using the same band cutoffs as before.
+            \item Here is the popular openings banded by elo, using the same band cutoffs as before. The bars are in total popularity order, to allow for easy comparison.
         \end{itemize}
 
         \begin{figure}[H]
@@ -239,19 +239,28 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
 
         \begin{itemize}
             \item We can see the sicilian defense jumps up massively in popularity at high elos, while the king's pawn game plummets.
-            \item This likely explains our previous heatmap.
+            \item This shift in opening choice explains the centre square asymmetry in the move heatmaps. Lower rated players mostly mirror (i.e the King's Pawn Game), whereas stronger players favour replies such as the Sicilian Defense, that avoid placing a pawn on e5.
         \end{itemize}
 
     \section{Can the Elo of a Player be Revealed with T-SNE}
 
         \begin{itemize}
-            \item Here I've coloured T-SNE by the player's elo, into evenly sized buckets, and producing the graph with variables: Opening, Moves Count, Capture Count, Check Count, Color Won and Castling.
+            \item Here T-SNE has been coloured by the player's elo into evenly sized buckets. The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
         \end{itemize}
 
         \begin{figure}[H]
             \centering
             \includegraphics[width=1.0\textwidth]{../graphs/fig6.png}
-            \caption{Move Heatmap Graphs}
+            \caption{T-SNE Elo Coloured Graphs}
             \label{fig:fig4}
         \end{figure}
+
+        \begin{itemize}
+            \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above. Whats interesting is the distribution. The points in the low elo graph tend to cluster in different locations compared to the high elo graph.
+
+            \item This means that theres likely some linear combination of the variables above which could predict with some accuracy a given players elo.
+        \end{itemize}
+
+    \bibliographystyle{plain}
+    \bibliography{references}
 \end{document}
