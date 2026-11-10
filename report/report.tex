@@ -82,7 +82,7 @@
 
     The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
 
-\section{Data Collection}
+\section{Data Collection \& Cleaning}
 
     \subsection{Getting the Data Into Python}
         \begin{itemize}
@@ -125,9 +125,11 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
     \subsection{Cleaning the Data}
 
         \begin{itemize}
-            \item  The the batches of streamed data are recieved as a \texttt{pandas dataframe} with 18 columns. Most columns are removed or transformed and checked for inconsistencies, then compressed back into a \texttt{.parquet} file and appended to the end of a file path locally.
+            \item The the batches of streamed data are recieved as a \texttt{pandas dataframe} with 18 columns. Most columns are removed or transformed and checked for inconsistencies, then compressed back into a \texttt{.parquet} file and appended to the end of a file path locally.
 
-            \item  Batching the data in large chunks is relevant to filesize, as parquet seems to only compress each appended dataframe rather than the file as a whole. At large sizes we can fit about $100,000$ games in $10mb$ with this method.
+            \item Batching the data in large chunks is relevant to filesize, as parquet seems to only compress each appended dataframe rather than the file as a whole. At large sizes we can fit about $100,000$ games in $10mb$ with this method.
+
+            \item Below is the set of steps that I used to clean the data.
         \end{itemize}
 
         \begin{table}[ht]
@@ -162,7 +164,7 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
                 Split Time Control Variables &
                 Same reason as above. \\
 
-                Result into Binary Cols &
+                Game result into Binary Cols &
                 Same reason as above.
 
                 \cr
@@ -170,9 +172,9 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \end{tabular}
         \end{table}
 
-    \subsection{Dataset Exploration}
+    \subsection{Dataset Familiarisation}
         \begin{itemize}
-            \item The first thing to do is to understand how the games as a whole are played in the dataset, and who the players within our dataset are. Fig: \ref{fig:fig1} shows some natural questions someone could ask about the data.
+            \item The first thing to do is to understand how the games as a whole are played in the dataset, and who the players within our dataset are. Fig: \ref{fig:fig1} shows questions someone might ask about the data.
         \end{itemize}
         \begin{figure}[H]
             \centering
@@ -184,41 +186,72 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \item One interesting discovery is the \texttt{Captures Per Game}, which *almost* follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
         \end{itemize}
 
-    \subsection{Do Better Players Move Their Pawns Differently?}
+\section{Do Better Players Move their Pieces Differently?}
+    I've chosen to band the graphs in this section by Elo to seperate data between 'good' and 'bad' players. Four bands have been chosen arbitrarily, mostly so it fits nicely onto the page. Each band contains the same number of games.
+    \subsection{Naive Move Heatmap}
         \begin{itemize}
-            \item The left graph is to be expected, the best positions in chess being central, therefore more contested, and $c3, c6, f3, f6$ being popular at they are the best first move for the knights.
+            \item The graph shows the distribution of moves played on each square. Since each band has the same number of games, the difference in moves is due to the differing average number of moves a game takes in a given elo band. 
         \end{itemize}
+
         \begin{figure}[H]
             \centering
-            \includegraphics[width=0.8\textwidth]{../graphs/fig2.png}
-            \caption{Move Heatmap Graphs}
+            \includegraphics[width=1.0\textwidth]{../graphs/fig7.png}
+            \caption{Naive Move Heatmap Graphs}
             \label{fig:fig2}
         \end{figure}
+
         \begin{itemize}
-            \item Whats interesting is the popularity of the $A$ file on the promotion graph. This is likely due to the popularity of Kingside castling, as seen in \ref{fig:fig1}, towards the H file, making it more risky to move the pawns on those files.
+            \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and the first move for each players knight almost always being c3, f3, c6, f6.
+            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. In the higher elo band, less moves on average happen on the center squares.
+            \item This dosen't really show much significant here except the fact higher elo games on average take more moves.
         \end{itemize}
 
-    \section{Can the Elo of a Player be Predicted with T-SNE}
-
+    \subsection{Modified Move Heatmap}
         \begin{itemize}
-            \item Here I've coloured T-SNE by the player's elo, and producing the graph with variables: EloDiff Result PliesCount CaptureCount CheckCount WhiteWon CastledQS CastledKS.
-            \item The elo cutoffs are 1000, 1350, 1750, 2300
+            \item Here the previous graph has been modified to show only the opening few moves, of each game, eliminating the late game bias.
         \end{itemize}
 
         \begin{figure}[H]
             \centering
-            \includegraphics[width=0.8\textwidth]{../graphs/fig6.png}
+            \includegraphics[width=1.0\textwidth]{../graphs/fig8.png}
+            \caption{Modified Heatmap Graphs}
+            \label{fig:fig8}
+        \end{figure}
+
+        \begin{itemize}
+            \item We can see that the low elo band has a mostly equal distribution on the center 4 squares, whereas in the high elo band we have a disproporionate amount of moves on d4, and fewer moves on e5.
+            \item My guess is this is perhaps because of a popularity of specific openings at high elos. For instance, the sicilian openings generally have lots of captures on d4.
+            \item ...
+        \end{itemize}
+
+    \subsection{Popular Openings by Elo}
+
+        \begin{itemize}
+            \item Here is the popular openings banded by elo, using the same band cutoffs as before.
+        \end{itemize}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=1.0\textwidth]{../graphs/fig9.png}
+            \caption{Popular Openings by Elo}
+            \label{fig:fig9}
+        \end{figure}
+
+        \begin{itemize}
+            \item We can see the sicilian defense jumps up massively in popularity at high elos, while the king's pawn game plummets.
+            \item This likely explains our previous heatmap.
+        \end{itemize}
+
+    \section{Can the Elo of a Player be Revealed with T-SNE}
+
+        \begin{itemize}
+            \item Here I've coloured T-SNE by the player's elo, into evenly sized buckets, and producing the graph with variables: Opening, Moves Count, Capture Count, Check Count, Color Won and Castling.
+        \end{itemize}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=1.0\textwidth]{../graphs/fig6.png}
             \caption{Move Heatmap Graphs}
             \label{fig:fig4}
         \end{figure}
-
-        \subsection{Openings Highlighted}
-            Here the input variables are: Result, AvgElo, EloDiff, MovesCount, CaptureCount, CheckCount, CastledQS, CastledKS. And colouring by Outcome of the game.
-            \begin{figure}[H]
-                \centering
-                \includegraphics[width=0.8\textwidth]{../graphs/fig3.png}
-                \caption{Move Heatmap Graphs}
-                \label{fig:fig3}
-            \end{figure}
-
 \end{document}
