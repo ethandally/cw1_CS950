@@ -78,7 +78,7 @@
 \hrule
 
 \section{Overview}
-    The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of rated, unrated, and tournament games played on \href{https://lichess.org}{lichess.org}.
+    The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org} under a CC0 license. It's a log of all games played on \href{https://lichess.org}{lichess.org}.
 
     The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more. We'll be sampling from this dataset to try find any patterns within the datasets recorded games.
 
@@ -101,9 +101,9 @@
     \subsection{Getting the Data Into Python}
         \begin{itemize}
 
-            \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
+            \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by iterating evenly from the start of each of the 72 shards the data is split into on the database.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by doing a systematic sample, iterating evenly from the start of each of the 72 shards the data is split into on the database.
 
             % \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
@@ -173,11 +173,11 @@
 
 \section{Do Better Players Move their Pieces Differently?}
 
-    I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players. Therefore each band contains the same number of games.
+    I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players. Therefore each quartile contains the same number of games.
 
     \subsection{Naive Move Heatmap}
         \begin{itemize}
-            \item The graph shows the distribution of moves played on each square. Since each band has the same number of games, the difference in moves is due to the differing average number of moves a game takes in a given elo band. 
+            \item The graph shows the distribution of moves played on each square. Since each quartile has the same number of games, the difference in moves is due to the differing average number of moves a game takes in a given elo quartile.
         \end{itemize}
 
         \begin{figure}[H]
@@ -189,7 +189,7 @@
 
         \begin{itemize}
             \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and the first move for each players knight almost always being c3, f3, c6, f6.
-            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. In the higher elo band, less moves on average happen on the center squares.
+            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. In the higher elo quartile, less moves on average happen on the center squares.
             \item This dosen't really show much significant here except the fact higher elo games on average take more moves.
         \end{itemize}
 
@@ -206,7 +206,7 @@
         \end{figure}
 
         \begin{itemize}
-            \item We can see that the low elo band has a mostly equal distribution on the center 4 squares, whereas in the high elo band we have a disproporionate amount of moves on d4, and fewer moves on e5.
+            \item We can see that the low elo quartile has a mostly equal distribution on the center 4 squares, whereas in the high elo quartile we have a disproporionate amount of moves on d4, and fewer moves on e5.
             \item My guess is this is perhaps because of a popularity of specific openings at high elos. For instance, the sicilian openings generally have lots of captures on d4.
         \end{itemize}
 
@@ -216,7 +216,7 @@
     \subsection{Popular Openings by Elo}
 
         \begin{itemize}
-            \item Here is the popular openings banded by elo, using quartiles as before. The bars are in total popularity order, to allow for easy comparison.
+            \item Here is the popular openings, banded using quartiles as before. The bars are in total popularity order, to allow for easy comparison.
         \end{itemize}
 
         \begin{figure}[H]
