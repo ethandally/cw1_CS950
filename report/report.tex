@@ -1,6 +1,6 @@
 \documentclass[10pt, a4paper]{article}
 
-\usepackage[top=1.5cm, bottom=1.5cm, left=2cm, right=2cm]{geometry}
+\usepackage[top=1.5cm, bottom=1.5cm, left=1.5cm, right=1.5cm]{geometry}
 \usepackage[parfill]{parskip}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath, amssymb, amsfonts, amsthm}
@@ -80,7 +80,21 @@
 \section{Overview}
     The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org}. It's a log of rated, unrated, and tournament games played on \href{https://lichess.org}{lichess.org}.
 
-    The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
+    The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more. We'll be sampling from this dataset to try find any patterns within the datasets recorded games.
+
+    Relevant chess specific terms:
+    \begin{itemize}
+        \item Opening = The first stage of a chess game, usually given as readable names i.e Sicilian Defense
+        \item ECO = Encyclopedia of Chess Openings, categorised by a charachter and a number i.e 'C55'.
+        \item Piece Game Notation = A format for storing a chess game via text data.
+    \end{itemize}
+
+    Tools used for this report: Python / Pandas / Numpy / Matplotlib / Scikitlearn / HuggingFace / PyArrow
+    % \begin{itemize}
+    %     % \item Matplotlib = Used to create the graphs.
+    %     % \item Scikitlearn = For the Logistic Regression, and the T-SNE analysis.
+    %     % \item HuggingFace and PyArrow = To collect and save the data.
+    % \end{itemize}
 
 \section{Data Collection \& Cleaning}
 
@@ -89,52 +103,25 @@
 
             \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've arbitrarily chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in order (chronological order), which could introduce sampling bias. This has been counteracted by iterating evenly from the start of each of the 72 shards the data is split into on the database. Which produces close to a uniform sample.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by iterating evenly from the start of each of the 72 shards the data is split into on the database.
 
-            \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
+            % \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
         \end{itemize}
-
-        \begin{lstlisting} 
-
-def _iterate_dataset_to_shard(data_iterator: IterableDataset) -> Iterator[tuple[int, IterableDataset]]:
-    """
-    iterator that yields which shard youre on, and another iterator to iterate over the rows in that shard
-    """
-    n_shards: int = data_iterator.n_shards
-    for shard_idx in range(0, n_shards):
-        shard: IterableDataset = data_iterator.shard(num_shards = n_shards, index = shard_idx)
-        yield (shard_idx, shard)
-    return None
-
-def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: int) -> Iterator[pd.DataFrame]:
-    """
-    iterates over the shard and collects batch_size items
-    """
-    it = iter(shard)
-    for _ in range(max_batches):
-        rows = list(islice(it, batch_size))
-        if not rows:
-            return
-        yield pd.DataFrame(rows)
-
-        \end{lstlisting}
 
     \subsection{Cleaning the Data}
 
         \begin{itemize}
-            \item The the batches of streamed data are recieved as a \texttt{pandas dataframe} with 18 columns. Most columns are removed or transformed and checked for inconsistencies, then compressed back into a \texttt{.parquet} file and appended to the end of a file path locally.
+            \item The streamed data is recieved as a \texttt{pandas dataframe}. We clean, then compress it back into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is about $1,440,000$ games.
 
-            \item Batching the data in large chunks is relevant to filesize, as parquet seems to only compress each appended dataframe rather than the file as a whole. At large sizes we can fit about $100,000$ games in $10mb$ with this method.
-
-            \item Below is the set of steps that I used to clean the data.
+            \item A smaller file has been provided in './data' in order to run the notebooks.
         \end{itemize}
 
-        \begin{table}[ht]
+        \begin{table}[H]
             \centering
             \caption{Summary of data cleaning steps.}
             \label{tab:cleaning}
-            \begin{tabular}{l p{8cm}}
+            \begin{tabular}{l p{11cm}}
                 \hline
                 \textbf{Step} & \textbf{Reason} \\
                 \hline
@@ -148,13 +135,13 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
                 We're only looking to evaluate human trends within chess games. \\
 
                 Extract the move sequence &
-                Since it's stored in piece game notation, it would be too complex to do data analysis on the data otherwise. \\
+                Since it's stored in piece game notation \\
 
                 Extract the stockfish analysis &
                 Same reason as above. \\
 
                 Clean up Event &
-                The events contain information like specific tournaments, the data has been bucketed so it can be compared. \\
+                The data has been bucketed so it can be compared. i.e remove hyperlinks \\
 
                 Split Opening \& Opening Variation &
                 Can be consistently done since theres a delimiter and makes the data easier to work with later. \\
@@ -180,12 +167,14 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \caption{Basic Dataset Graphs}
             \label{fig:fig1}
         \end{figure}
-        \begin{itemize}
-            \item One interesting discovery is the \texttt{Captures Per Game}, almost follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
-        \end{itemize}
+        % \begin{itemize}
+        %     \item One interesting discovery is the \texttt{Captures Per Game}, almost follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
+        % \end{itemize}
 
 \section{Do Better Players Move their Pieces Differently?}
-    I've chosen to band the graphs in this section by Elo to seperate data between 'good' and 'bad' players. Four bands have been chosen arbitrarily, mostly so it fits nicely onto the page. Each band contains the same number of games.
+
+    I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players. Therefore each band contains the same number of games.
+
     \subsection{Naive Move Heatmap}
         \begin{itemize}
             \item The graph shows the distribution of moves played on each square. Since each band has the same number of games, the difference in moves is due to the differing average number of moves a game takes in a given elo band. 
@@ -206,7 +195,7 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
 
     \subsection{Modified Move Heatmap}
         \begin{itemize}
-            \item Here the previous graph has been modified to show only the opening few moves, of each game, eliminating the late game bias.
+            \item The graphs changed to show only the first $8$ (or less) moves, in order to eliminate the late game bias.
         \end{itemize}
 
         \begin{figure}[H]
@@ -227,7 +216,7 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
     \subsection{Popular Openings by Elo}
 
         \begin{itemize}
-            \item Here is the popular openings banded by elo, using the same band cutoffs as before. The bars are in total popularity order, to allow for easy comparison.
+            \item Here is the popular openings banded by elo, using quartiles as before. The bars are in total popularity order, to allow for easy comparison.
         \end{itemize}
 
         \begin{figure}[H]
@@ -242,24 +231,49 @@ def _iterate_shard_to_df(shard: IterableDataset, batch_size: int, max_batches: i
             \item This shift in opening choice explains the centre square asymmetry in the move heatmaps. Lower rated players mostly mirror (i.e the King's Pawn Game), whereas stronger players favour replies such as the Sicilian Defense, that avoid placing a pawn on e5.
         \end{itemize}
 
-    \section{Can the Elo of a Player be Revealed with T-SNE}
+    \section{Can the Elo of a Player be Revealed by Game Variables}
 
-        \begin{itemize}
-            \item Here T-SNE has been coloured by the player's elo into evenly sized buckets. The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
-        \end{itemize}
+        \subsection{Variables Dimension Reduction With T-SNE}
+            \begin{itemize}
+                \item Here T-SNE has been coloured by the player's elo into evenly sized buckets. The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
+                \item Since T-SNE is slow to compute, a subsample of $20,000$ was used.
+            \end{itemize}
 
-        \begin{figure}[H]
-            \centering
-            \includegraphics[width=1.0\textwidth]{../graphs/fig6.png}
-            \caption{T-SNE Elo Coloured Graphs}
-            \label{fig:fig4}
-        \end{figure}
+            \begin{figure}[H]
+                \centering
+                \includegraphics[width=1.0\textwidth]{../graphs/fig6.png}
+                \caption{T-SNE Elo Coloured Graphs}
+                \label{fig:fig4}
+            \end{figure}
 
-        \begin{itemize}
-            \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above. Whats interesting is the distribution. The points in the low elo graph tend to cluster in different locations compared to the high elo graph.
+            \begin{itemize}
+                \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above and some of our input variables were binary. Whats interesting is the distribution. The points in the low elo graph tend to cluster in different locations compared to the high elo graph.
 
-            \item This means that theres likely some linear combination of the variables above which could predict with some accuracy a given players elo.
-        \end{itemize}
+                \item This means that there could be some linear combination of the variables above which could predict with some accuracy a given players elo.
+            \end{itemize}
+
+        \subsection{Predicting Elo with Logistic Regression}
+
+            \begin{itemize}
+                \item The same processed variables used in the T-SNE were also used here to predict a games elo.
+
+                \item The $20,000$ game subsample was split 80/20 into training and testing data. Using Scikitlearn's logistic regression.
+
+                \item 'Length \& Tactics' is a combination of move count, capture count and check count.
+            \end{itemize}
+
+            \begin{figure}[H]
+                \centering
+                \includegraphics[width=1.0\textwidth]{../graphs/fig10.png}
+                \caption{Logistic Regression}
+                \label{fig:fig10}
+            \end{figure}
+
+            \begin{itemize}
+                \item The graph shows better success at guessing the extremes, my guess is that since elo is, for the most part, a continuous scale, the regression chooses to go to the extremes since there's less distinguishing the middle quartiles.
+
+                \item This still shows solid evidence that the variables do somewhat show information on the player's elo, since we still have a good chance of guessing if the player is in the top or bottom quartiles.
+            \end{itemize}
 
     \bibliographystyle{plain}
     \bibliography{references}
