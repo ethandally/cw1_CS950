@@ -103,7 +103,7 @@
 
             \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by doing a systematic sample, iterating evenly from the start of each of the 72 shards the data is split into on the database.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by doing a systematic sample, iterating evenly from the start of each of the 72 shards the data is split into on the database. Since doing a uniform sample is infeasible.
 
             % \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
@@ -112,7 +112,7 @@
     \subsection{Cleaning the Data}
 
         \begin{itemize}
-            \item The streamed data is recieved as a \texttt{pandas dataframe}. We clean, then compress it back into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is about $1,440,000$ games.
+            \item The streamed data is recieved as a \texttt{pandas dataframe}. We clean, then compress it into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is $1,440,000$ games.
 
             \item A smaller file has been provided in './data' in order to run the notebooks.
         \end{itemize}
@@ -138,13 +138,13 @@
                 Since it's stored in piece game notation \\
 
                 Extract the stockfish analysis &
-                Same reason as above. \\
+                Since it's stored in piece game notation \\
 
-                Clean up Event &
+                Clean up Event (Game Circumstances) &
                 The data has been bucketed so it can be compared. i.e remove hyperlinks \\
 
                 Split Opening \& Opening Variation &
-                Can be consistently done since theres a delimiter and makes the data easier to work with later. \\
+                Makes the data easier to work with later, and can consistently be done since there's a delimiter \\
 
                 Split Time Control Variables &
                 Same reason as above. \\
@@ -177,7 +177,7 @@
 
     \subsection{Naive Move Heatmap}
         \begin{itemize}
-            \item The graph shows the distribution of moves played on each square. Since each quartile has the same number of games, the difference in moves is due to the differing average number of moves a game takes in a given elo quartile.
+            \item The graph shows the distribution of moves played on each square as a percentage.
         \end{itemize}
 
         \begin{figure}[H]
@@ -189,13 +189,13 @@
 
         \begin{itemize}
             \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and the first move for each players knight almost always being c3, f3, c6, f6.
-            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. In the higher elo quartile, less moves on average happen on the center squares.
+            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. Therefore in the higher elo quartile, less moves on average happen on the center squares, since a greater proportion of their moves are in the endgame.
             \item This dosen't really show much significant here except the fact higher elo games on average take more moves.
         \end{itemize}
 
     \subsection{Modified Move Heatmap}
         \begin{itemize}
-            \item The graphs changed to show only the first $8$ (or less) moves, in order to eliminate the late game bias.
+            \item Here graphs been changed to show only the first $8$ (or less) moves, in order to eliminate the late game bias.
         \end{itemize}
 
         \begin{figure}[H]
@@ -228,14 +228,15 @@
 
         \begin{itemize}
             \item We can see the sicilian defense jumps up massively in popularity at high elos, while the king's pawn game plummets.
-            \item This shift in opening choice explains the centre square asymmetry in the move heatmaps. Lower rated players mostly mirror (i.e the King's Pawn Game), whereas stronger players favour replies such as the Sicilian Defense, that avoid placing a pawn on e5.
+            \item This shift in opening choice explains the centre square asymmetry in the move heatmaps. Lower rated players mostly mirror (i.e the King's Pawn Game), whereas stronger players favour seem to interesting openings such as the Sicilian Defense, that avoid placing a pawn on e5.
         \end{itemize}
 
     \section{Can the Elo of a Player be Revealed by Game Variables}
 
         \subsection{Variables Dimension Reduction With T-SNE}
             \begin{itemize}
-                \item Here T-SNE has been coloured by the player's elo into evenly sized buckets. The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
+                \item Here T-SNE has been coloured by the player's elo into evenly sized bands, to get a graph of the extremes and the average. 
+                \item The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
                 \item Since T-SNE is slow to compute, a subsample of $20,000$ was used.
             \end{itemize}
 
