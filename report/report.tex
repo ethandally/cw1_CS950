@@ -161,6 +161,11 @@
             \caption{Basic Dataset Graphs}
             \label{fig:fig1}
         \end{figure}
+        \begin{itemize}
+            \item Draws are rare and roughly a third of games end on time, so time pressure plays a large role.
+            \item Our openings look to follow an exponential distribution, so our later sections focus on the most popular openings.
+            \item We have almost a binomail distribution for our move count, except for values $0$ and $30$.
+        \end{itemize}
         % \begin{itemize}
         %     \item One interesting discovery is the \texttt{Captures Per Game}, almost follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
         % \end{itemize}
@@ -169,28 +174,8 @@
 
     I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players.
 
-    \subsection{Naive Move Heatmap}
-        \begin{itemize}
-            \item The graph shows the distribution of moves played on each square as a percentage.
-        \end{itemize}
-
-        \begin{figure}[H]
-            \centering
-            \includegraphics[width=1.0\textwidth]{../graphs/fig7.png}
-            \caption{Naive Move Heatmap Graphs}
-            \label{fig:fig2}
-        \end{figure}
-
-        \begin{itemize}
-            \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and knights commonly being developed to c3, f3, c6 and f6.
-            \item From the graph titles, games in higher elo quartiles take more moves on average (roughly 57 plies per game in the lowest quartile vs 72 in the highest). Since the board opens up later in the game, a greater proportion of high elo moves are in the endgame, which is a plausible reason for the slightly lower share of moves on the centre squares.
-            \item Apart from game length, the differences between quartiles here are small, so game length is carried forward as a candidate variable for Section 4.
-        \end{itemize}
-
     \subsection{Modified Move Heatmap}
-        \begin{itemize}
-            \item Here graphs been changed to show only the first $8$ (or less) moves, in order to eliminate the late game bias.
-        \end{itemize}
+        We show only the first $8$ (or less) moves, since later in the game, the moves become highly context dependent.
 
         \begin{figure}[H]
             \centering
@@ -242,9 +227,9 @@
             \end{figure}
 
             \begin{itemize}
-                \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above, and the separate 'arms' are likely driven by combinations of the binary and categorical variables. What's interesting is the density: the points in the low elo graph appear more concentrated in some arms than in the high elo graph.
+                \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above, and the 'islands' are likely produced by binary variables like the Castling. What's interesting is the density: the points in the low elo graph appear more concentrated in some arms than in the high elo graph.
 
-                \item This suggests the variables carry some information about elo, though T-SNE alone can't tell us how much, so this is tested directly with a classifier below.
+                \item This suggests the variables carry some information about elo, though T-SNE alone can't tell us how much, so this is tested directly below.
             \end{itemize}
 
         \subsection{Predicting Elo with Logistic Regression}
@@ -265,9 +250,9 @@
             \end{figure}
 
             \begin{itemize}
-                \item Using all variables, the model is correct 35.7\% of the time compared to 25\% by chance, and is within one quartile of the true answer 70.8\% of the time. This is a real, but modest, effect.
+                \item Using all variables, the model is correct 35.7\% of the time compared to 25\% by chance.
 
-                \item The model is far better at the extremes (59\% and 51\% correct) than the middle quartiles. Since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
+                \item The model is far better at the extremes (59\% and 51\% correct) than the middle quartiles. Perhaps since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
 
                 \item Game length alone (33.0\%) accounts for most of the predictive power, which matches the finding in Section 3.1 that higher elo games are longer. Opening group alone (32.1\%) is the next strongest, matching Section 3.3, while who won is no better than chance (25.1\%).
             \end{itemize}
@@ -284,7 +269,6 @@
             \begin{itemize}
                 \item ELO isn't directly comparable between time controls, since each time control has its own pool of players, and how much thinking time each game allows changes the quality of play. Time control may also influence game length and termination type, so it could be confounding some of the results above. Controlling for time control (e.g. analysing a single time control) would be a natural next step.
                 \item The relationships found are correlations within one month of one website, so may not generalise to other platforms or over the board play.
-                \item Since elo is ordinal, an ordinal or linear regression on elo directly may suit the problem better than 4 separate classes.
             \end{itemize}
     \bibliographystyle{plain}
     \bibliography{references}
