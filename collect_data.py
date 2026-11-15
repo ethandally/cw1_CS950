@@ -4,7 +4,7 @@ import pyarrow as pa;
 from datasets import IterableDataset, load_dataset;
 from itertools import islice
 from collections.abc import Iterator
-from hf_token import TOKEN
+from hf_token import TOKEN # file with just TOKEN="your hf token" (free to make)
 
 """
 link to data: https://huggingface.co/datasets/Lichess/standard-chess-games

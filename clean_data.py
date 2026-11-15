@@ -77,6 +77,8 @@ def clean(table: pd.DataFrame) -> pd.DataFrame:
 
     #parse movetext col into a nicer format, and rename the col, same for EvalList
     table["MoveList"] = table["movetext"].map(_parse_moves)
+    # EvalList isn't used in the report's analysis (only a minority of games have stockfish evals),
+    # so it's left out of the report's cleaning table, but kept here for possible future analysis
     table["EvalList"] = table["movetext"].map(_parse_eval_number)
     table = table.drop(["movetext"], axis="columns")
 

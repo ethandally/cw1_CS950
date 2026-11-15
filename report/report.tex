@@ -1,6 +1,6 @@
 \documentclass[10pt, a4paper]{article}
 
-\usepackage[top=1.5cm, bottom=1.5cm, left=1.5cm, right=1.5cm]{geometry}
+\usepackage[top=1.5cm, bottom=1.5cm, left=2.0cm, right=2.0cm]{geometry}
 \usepackage[parfill]{parskip}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath, amssymb, amsfonts, amsthm}
@@ -65,10 +65,9 @@
 \newcommand{\studentname}{Ethan Dally}
 \newcommand{\userid}{u5830513}
 
-\title{Does How a Chess Game is Played Reveal Information About the Player?}
+\title{Predicting Player Rating from How a Chess Game is Played}
 \author{
-    Name: \studentname\\[1em]
-    Warwick ID: \userid
+    Name: \studentname \hspace{1cm}  Warwick ID: \userid
 }
 \date{}
 
@@ -78,15 +77,20 @@
 \hrule
 
 \section{Overview}
-    The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org} under a CC0 license. It's a log of all games played on \href{https://lichess.org}{lichess.org}.
+    The data analysis done in this report is based off the publicly avaliable Lichess chess games data ~\cite{lichessdb} found at \href{https://database.lichess.org/}{database.lichess.org} under a CC0 license. It's a log of all games played on \href{https://lichess.org}{lichess.org}. The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more.
 
-    The dataset is $2.63$TB big and contains $8,315,708,510$ games of chess, storing data on player titles, game result, elo, time control, opening, move sequence and more. We'll be sampling from this dataset to try find any patterns within the datasets recorded games.
+    This report aims to answer two questions:
+    \begin{enumerate}
+        \item Do higher rated players move their pieces and choose openings differently to lower rated players?
+        \item Can the elo of a game be predicted from simple variables describing how it was played?
+    \end{enumerate}
 
     Relevant chess specific terms:
     \begin{itemize}
         \item Opening = The first stage of a chess game, usually given as readable names i.e Sicilian Defense
         \item ECO = Encyclopedia of Chess Openings, categorised by a charachter and a number i.e 'C55'.
-        \item Piece Game Notation = A format for storing a chess game via text data.
+        \item Portable Game Notation = A format for storing a chess game via text data.
+        \item ELO = A general rating system for measuring relative player skill.
     \end{itemize}
 
     Tools used for this report: Python / Pandas / Numpy / Matplotlib / Scikitlearn / HuggingFace / PyArrow
@@ -103,25 +107,20 @@
 
             \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias. This has been counteracted by doing a systematic sample, iterating evenly from the start of each of the 72 shards the data is split into on the database. Since doing a uniform sample is infeasible.
-
+            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias if we took the first $n$ elements. This has been counteracted by doing a stratified sample by time, iterating evenly from the start of each of the 72 shards the data is split into on the database, since doing a uniform sample is infeasible.
             % \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
         \end{itemize}
 
     \subsection{Cleaning the Data}
 
-        \begin{itemize}
-            \item The streamed data is recieved as a \texttt{pandas dataframe}. We clean, then compress it into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is $1,440,000$ games.
-
-            \item A smaller file has been provided in './data' in order to run the notebooks.
-        \end{itemize}
+        We clean and compress our data into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is $1,440,000$ games. With a smaller file in './data' to run the notebooks.
 
         \begin{table}[H]
             \centering
             \caption{Summary of data cleaning steps.}
             \label{tab:cleaning}
-            \begin{tabular}{l p{11cm}}
+            \begin{tabular}{l p{10cm}}
                 \hline
                 \textbf{Step} & \textbf{Reason} \\
                 \hline
@@ -135,13 +134,10 @@
                 We're only looking to evaluate human trends within chess games. \\
 
                 Extract the move sequence &
-                Since it's stored in piece game notation \\
-
-                Extract the stockfish analysis &
-                Since it's stored in piece game notation \\
+                Since it's stored in portable game notation \\
 
                 Clean up Event (Game Circumstances) &
-                The data has been bucketed so it can be compared. i.e remove hyperlinks \\
+                The data has been bucketed so it can be compared.\\
 
                 Split Opening \& Opening Variation &
                 Makes the data easier to work with later, and can consistently be done since there's a delimiter \\
@@ -158,9 +154,7 @@
         \end{table}
 
     \subsection{Dataset Familiarisation}
-        \begin{itemize}
-            \item The first thing to do is to understand how the games as a whole are played in the dataset, and who the players within our dataset are. Fig: \ref{fig:fig1} shows questions someone might ask about the data.
-        \end{itemize}
+        Lets understand how the games are played in the dataset, and who the players within our dataset are.
         \begin{figure}[H]
             \centering
             \includegraphics[width=1\textwidth]{../graphs/fig5.png}
@@ -173,7 +167,7 @@
 
 \section{Do Better Players Move their Pieces Differently?}
 
-    I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players. Therefore each quartile contains the same number of games.
+    I've chosen to group the graphs in this section by elo in order to seperate data between good and bad players. Four elo quartiles have been chosen, where each games elo is calculated as the average of both players.
 
     \subsection{Naive Move Heatmap}
         \begin{itemize}
@@ -188,9 +182,9 @@
         \end{figure}
 
         \begin{itemize}
-            \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and the first move for each players knight almost always being c3, f3, c6, f6.
-            \item From the graph title, we can see that games in higher elos take on average more moves. We know the game opens up more later, as there less pieces. Therefore in the higher elo quartile, less moves on average happen on the center squares, since a greater proportion of their moves are in the endgame.
-            \item This dosen't really show much significant here except the fact higher elo games on average take more moves.
+            \item The pattern present in all 4 graphs is likely produced from players wanting to take space in the middle of the board with their pawns, and knights commonly being developed to c3, f3, c6 and f6.
+            \item From the graph titles, games in higher elo quartiles take more moves on average (roughly 57 plies per game in the lowest quartile vs 72 in the highest). Since the board opens up later in the game, a greater proportion of high elo moves are in the endgame, which is a plausible reason for the slightly lower share of moves on the centre squares.
+            \item Apart from game length, the differences between quartiles here are small, so game length is carried forward as a candidate variable for Section 4.
         \end{itemize}
 
     \subsection{Modified Move Heatmap}
@@ -206,8 +200,8 @@
         \end{figure}
 
         \begin{itemize}
-            \item We can see that the low elo quartile has a mostly equal distribution on the center 4 squares, whereas in the high elo quartile we have a disproporionate amount of moves on d4, and fewer moves on e5.
-            \item My guess is this is perhaps because of a popularity of specific openings at high elos. For instance, the sicilian openings generally have lots of captures on d4.
+            \item The low elo quartile has a roughly equal share of moves on the 4 centre squares (6.4--6.6\% each), whereas the highest quartile has more moves on d4 (7.9\%) and d5 (7.2\%), and fewer on e5 (4.1\%).
+            \item A possible explanation is a difference in opening choice between elos. For instance, the Sicilian Defence typically involves a pawn exchange on d4, and avoids black playing e5. This is checked in the next section.
         \end{itemize}
 
 
@@ -227,17 +221,17 @@
         \end{figure}
 
         \begin{itemize}
-            \item We can see the sicilian defense jumps up massively in popularity at high elos, while the king's pawn game plummets.
-            \item This shift in opening choice explains the centre square asymmetry in the move heatmaps. Lower rated players mostly mirror (i.e the King's Pawn Game), whereas stronger players favour seem to interesting openings such as the Sicilian Defense, that avoid placing a pawn on e5.
+            \item The Sicilian Defense rises from roughly 5\% of games in the lowest quartile to roughly 13\% in the highest, while the King's Pawn Game falls from roughly 7\% to around 1\%.
+            \item This shift in opening choice is consistent with the centre square asymmetry in the move heatmaps. Lower rated players more often answer 1.e4 with the symmetrical 1...e5 (e.g. King's Pawn Game, Italian Game), whereas stronger players more often choose replies such as the Sicilian Defense, which avoid placing a pawn on e5.
         \end{itemize}
 
     \section{Can the Elo of a Player be Revealed by Game Variables}
 
         \subsection{Variables Dimension Reduction With T-SNE}
             \begin{itemize}
-                \item Here T-SNE has been coloured by the player's elo into evenly sized bands, to get a graph of the extremes and the average. 
-                \item The graph was produced with the variables: Moves Count, Capture Count, Check Count, Color Won, Castling and ECO index. The variables were normalised for, so each variable moved a given point equally as much.
-                \item Since T-SNE is slow to compute, a subsample of $20,000$ was used.
+                \item Here T-SNE has been coloured by the game's average elo, split into 5 evenly sized bands (quintiles). Only the lowest, middle and highest bands are shown, to compare the extremes with the average.
+                \item The graph was produced with the variables: Move Count, Capture Count, Check Count, White Won, Castling (king/queen side), Termination type and ECO group (first two characters, e.g. 'B2'). The count variables were normalised, and the categorical variables were one-hot encoded.
+                \item Since T-SNE is slow to compute, a random subsample of $20,000$ games was used.
             \end{itemize}
 
             \begin{figure}[H]
@@ -248,17 +242,17 @@
             \end{figure}
 
             \begin{itemize}
-                \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above and some of our input variables were binary. Whats interesting is the distribution. The points in the low elo graph tend to cluster in different locations compared to the high elo graph.
+                \item It's expected that each graph shows the same general structure, since each game at any elo could reasonably have any combination of the variables listed above, and the separate 'arms' are likely driven by combinations of the binary and categorical variables. What's interesting is the density: the points in the low elo graph appear more concentrated in some arms than in the high elo graph.
 
-                \item This means that there could be some linear combination of the variables above which could predict with some accuracy a given players elo.
+                \item This suggests the variables carry some information about elo, though T-SNE alone can't tell us how much, so this is tested directly with a classifier below.
             \end{itemize}
 
         \subsection{Predicting Elo with Logistic Regression}
 
             \begin{itemize}
-                \item The same processed variables used in the T-SNE were also used here to predict a games elo.
+                \item The same processed variables used in the T-SNE were also used here to predict which elo quartile a game is in.
 
-                \item The $20,000$ game subsample was split 80/20 into training and testing data. Using Scikitlearn's logistic regression.
+                \item A random subsample of $8,000$ games was split 80/20 into training and testing data, using Scikitlearn's logistic regression.
 
                 \item 'Length \& Tactics' is a combination of move count, capture count and check count.
             \end{itemize}
@@ -271,11 +265,27 @@
             \end{figure}
 
             \begin{itemize}
-                \item The graph shows better success at guessing the extremes, my guess is that since elo is, for the most part, a continuous scale, the regression chooses to go to the extremes since there's less distinguishing the middle quartiles.
+                \item Using all variables, the model is correct 35.7\% of the time compared to 25\% by chance, and is within one quartile of the true answer 70.8\% of the time. This is a real, but modest, effect.
 
-                \item This still shows solid evidence that the variables do somewhat show information on the player's elo, since we still have a good chance of guessing if the player is in the top or bottom quartiles.
+                \item The model is far better at the extremes (59\% and 51\% correct) than the middle quartiles. Since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
+
+                \item Game length alone (33.0\%) accounts for most of the predictive power, which matches the finding in Section 3.1 that higher elo games are longer. Opening group alone (32.1\%) is the next strongest, matching Section 3.3, while who won is no better than chance (25.1\%).
             \end{itemize}
 
+    \section{Conclusion}
+
+            Within the sampled lichess games from January 2025:
+            \begin{itemize}
+                \item Higher rated games are longer on average, and higher rated players more often choose openings such as the Sicilian Defense, while lower rated players more often play symmetrical 1.e4 e5 openings.
+                \item Simple game variables carry some information about elo. Game length is the strongest single predictor, with tactics counts and opening group adding a small improvement. However, accuracy (35.7\% vs 25\% chance) is too low to reliably estimate an individual game's elo, and is mostly limited to telling apart the lowest and highest quartiles.
+            \end{itemize}
+
+            Limitations and future work:
+            \begin{itemize}
+                \item ELO isn't directly comparable between time controls, since each time control has its own pool of players, and how much thinking time each game allows changes the quality of play. Time control may also influence game length and termination type, so it could be confounding some of the results above. Controlling for time control (e.g. analysing a single time control) would be a natural next step.
+                \item The relationships found are correlations within one month of one website, so may not generalise to other platforms or over the board play.
+                \item Since elo is ordinal, an ordinal or linear regression on elo directly may suit the problem better than 4 separate classes.
+            \end{itemize}
     \bibliographystyle{plain}
     \bibliography{references}
 \end{document}
