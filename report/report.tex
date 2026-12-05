@@ -216,7 +216,7 @@
             \begin{itemize}
                 \item Here T-SNE has been coloured by the game's average elo, split into 5 evenly sized bands (quintiles). Only the lowest, middle and highest bands are shown, to compare the extremes with the average.
                 \item The graph was produced with the variables: Move Count, Capture Count, Check Count, White Won, Castling (king/queen side), Termination type and ECO group (first two characters, e.g. 'B2'). The count variables were normalised, and the categorical variables were one-hot encoded.
-                \item Since T-SNE is slow to compute, a random subsample of $20,000$ games was used.
+                \item Since T-SNE is slow to compute, a random subsample of $8,000$ games was used.
             \end{itemize}
 
             \begin{figure}[H]
@@ -250,11 +250,11 @@
             \end{figure}
 
             \begin{itemize}
-                \item Using all variables, the model is correct 35.7\% of the time compared to 25\% by chance.
+                \item Using all variables, the model is correct 36.4\% of the time compared to 25\% by chance.
 
-                \item The model is far better at the extremes (59\% and 51\% correct) than the middle quartiles. Perhaps since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
+                \item The model is far better at the extremes (56\% and 51\% correct) than the middle quartiles. Perhaps since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
 
-                \item Game length alone (33.0\%) accounts for most of the predictive power, which matches the finding in Section 3.1 that higher elo games are longer. Opening group alone (32.1\%) is the next strongest, matching Section 3.3, while who won is no better than chance (25.1\%).
+                \item Opening group alone (32.2\%) and game length alone (31.3\%) carry most of the predictive power, roughly equally given the small test set. Game length matches the finding in Section 3.1 that higher elo games are longer, and opening group matches Section 3.3, while who won is no better than chance (23.7\%).
             \end{itemize}
 
     \section{Conclusion}
@@ -262,7 +262,7 @@
             Within the sampled lichess games from January 2025:
             \begin{itemize}
                 \item Higher rated games are longer on average, and higher rated players more often choose openings such as the Sicilian Defense, while lower rated players more often play symmetrical 1.e4 e5 openings.
-                \item Simple game variables carry some information about elo. Game length is the strongest single predictor, with tactics counts and opening group adding a small improvement. However, accuracy (35.7\% vs 25\% chance) is too low to reliably estimate an individual game's elo, and is mostly limited to telling apart the lowest and highest quartiles.
+                \item Simple game variables carry some information about elo. Opening group and game length are the strongest single predictors, and combining all variables adds a small improvement. However, accuracy (36.4\% vs 25\% chance) is too low to reliably estimate an individual game's elo, and is mostly limited to telling apart the lowest and highest quartiles.
             \end{itemize}
 
             Limitations and future work:
