@@ -107,51 +107,36 @@
 
             \item The official host partitions the downloads by month, which equates to about ~30gb per download. This isn't very convenient. Thankfully, \href{https://huggingface.co/datasets/Lichess/standard-chess-games}{huggingface.co}~\cite{huggingface} provides a mirror for the same data, and more importantly, allows the possibility of streaming the data. I've chosen to sample games from January 2025, since its one of the most recent datasets avaliable.
 
-            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias if we took the first $n$ elements. This has been counteracted by doing a stratified sample by time, iterating evenly from the start of each of the 72 shards the data is split into on the database, since doing a uniform sample is infeasible.
+            \item Streaming the data introduces another problem, we can only read games from the dataset in chronological order, which could introduce sampling bias if we took the first $n$ elements. This has been counteracted by taking a systematic sample over time: the first $20,000$ games from each of the $72$ shards the month is split into (each covering roughly 10 hours of play), since a uniform random sample is infeasible when streaming.
             % \item The report was constructed from sample of $1,440,000$ games in this dataset, whereas the data inside "./data" is a smaller set of the data, for reproducability.
 
         \end{itemize}
 
     \subsection{Cleaning the Data}
 
-        We clean and compress our data into a \texttt{.parquet} file and appended to the end of a file locally. Since it's easier to work with one file containing all our data, the decision for about $200$mb of compressed data was made, which is $1,440,000$ games. With a smaller file in './data' to run the notebooks.
+        Each batch of games is cleaned, compressed and appended to a local \texttt{.parquet} file (about $200$mb), with a smaller file in './data' to run the notebooks. Table~\ref{tab:cleaning} shows how many games each filtering step removed.
 
         \begin{table}[H]
             \centering
-            \caption{Summary of data cleaning steps.}
+            \caption{Games removed at each cleaning step.}
             \label{tab:cleaning}
-            \begin{tabular}{l p{10cm}}
+            \begin{tabular}{l r r l}
                 \hline
-                \textbf{Step} & \textbf{Reason} \\
+                \textbf{Step} & \textbf{Removed} & \textbf{Remaining} & \textbf{Reason} \\
                 \hline
-                Extract the Match ID &
-                Easily check for duplicate games in the dataset if they exist. \\
-
-                Drop the Irrelevant Columns &
-                For more efficient storage so we can store more games. \\
-
-                Bot filtering &
-                We're only looking to evaluate human trends within chess games. \\
-
-                Extract the move sequence &
-                Since it's stored in portable game notation \\
-
-                Clean up Event (Game Circumstances) &
-                The data has been bucketed so it can be compared.\\
-
-                Split Opening \& Opening Variation &
-                Makes the data easier to work with later, and can consistently be done since there's a delimiter \\
-
-                Split Time Control Variables &
-                Same reason as above. \\
-
-                Game result into Binary Cols &
-                Same reason as above.
-
-                \cr
+                Sampled games & -- & 1,440,000 & 20,000 games from each of the 72 shards. \\
+                Duplicate games & 0 & 1,440,000 & Checked using the match ID in each game's URL. \\
+                Bot games & 2,600 & 1,437,400 & We're only looking to evaluate human trends. \\
+                Non-standard time control & 1,399 & 1,436,001 & e.g. '-', games with no clock. \\
+                Abandoned / rules infraction & 5,630 & 1,430,371 & Mostly games with no moves, or not normal play. \\
+                Unparseable move text & 5 & 1,430,366 & Every move must be valid chess notation. \\
+                Shorter than 10 plies & 14,684 & 1,415,682 & Mostly disconnects or instant resignations. \\
+                Elo gap over 400 & 27,435 & 1,388,247 & The average elo wouldn't describe either player. \\
                 \hline
             \end{tabular}
         \end{table}
+
+        The other steps reformat rather than remove games: the move sequence is extracted from the portable game notation, the opening is split into opening and variation, the time control into base and increment (plus a speed category using Lichess's own formula), and the result into binary columns. Validating every parsed move against chess notation found two parsing bugs, which were then fixed: \texttt{??} annotations were left on moves, and games with no moves had their result (e.g. \texttt{0-1}) parsed as a move. After cleaning, the only missing values are opening variations (32.5\%, not every opening has a named variation), player titles (99.5\%, most players are untitled) and engine evaluations (90.5\%, not used).
 
     \subsection{Dataset Familiarisation}
         Lets understand how the games are played in the dataset, and who the players within our dataset are.
@@ -164,7 +149,7 @@
         \begin{itemize}
             \item Draws are rare and roughly a third of games end on time, so time pressure plays a large role.
             \item Our openings look to follow an exponential distribution, so our later sections focus on the most popular openings.
-            \item We have almost a binomail distribution for our move count, except for values $0$ and $30$.
+            \item Captures per game are roughly bell shaped. Before cleaning there was a spike at $0$ captures, which came from abandoned games with no moves. $30$ captures is the maximum possible ($32$ pieces minus the two kings), so few games reach it.
         \end{itemize}
         % \begin{itemize}
         %     \item One interesting discovery is the \texttt{Captures Per Game}, almost follows a binomial distribution, except for the maximum (30) and minimum (0) number of captures, where the neighbouring value in both cases seem to be unaffected.
@@ -185,7 +170,7 @@
         \end{figure}
 
         \begin{itemize}
-            \item The low elo quartile has a roughly equal share of moves on the 4 centre squares (6.4--6.6\% each), whereas the highest quartile has more moves on d4 (7.9\%) and d5 (7.2\%), and fewer on e5 (4.1\%).
+            \item The low elo quartile has a roughly equal share of moves on the 4 centre squares (6.4--6.8\% each), whereas the highest quartile has more moves on d4 (7.9\%) and d5 (7.2\%), and fewer on e5 (4.1\%).
             \item A possible explanation is a difference in opening choice between elos. For instance, the Sicilian Defence typically involves a pawn exchange on d4, and avoids black playing e5. This is checked in the next section.
         \end{itemize}
 
@@ -206,7 +191,7 @@
         \end{figure}
 
         \begin{itemize}
-            \item The Sicilian Defense rises from roughly 5\% of games in the lowest quartile to roughly 13\% in the highest, while the King's Pawn Game falls from roughly 7\% to around 1\%.
+            \item The Sicilian Defense rises from roughly 6\% of games in the lowest quartile to roughly 13\% in the highest, while the King's Pawn Game falls from roughly 7\% to around 1\%.
             \item This shift in opening choice is consistent with the centre square asymmetry in the move heatmaps. Lower rated players more often answer 1.e4 with the symmetrical 1...e5 (e.g. King's Pawn Game, Italian Game), whereas stronger players more often choose replies such as the Sicilian Defense, which avoid placing a pawn on e5.
         \end{itemize}
 
@@ -237,7 +222,7 @@
             \begin{itemize}
                 \item The same processed variables used in the T-SNE were also used here to predict which elo quartile a game is in.
 
-                \item A random subsample of $8,000$ games was split 80/20 into training and testing data, using Scikitlearn's logistic regression.
+                \item Since logistic regression is fast, a much larger random subsample of $300,000$ games was used with Scikitlearn's logistic regression. Accuracy is the mean over 5-fold cross-validation, with error bars showing the spread between folds.
 
                 \item 'Length \& Tactics' is a combination of move count, capture count and check count.
             \end{itemize}
@@ -250,11 +235,11 @@
             \end{figure}
 
             \begin{itemize}
-                \item Using all variables, the model is correct 36.4\% of the time compared to 25\% by chance.
+                \item Using all variables, the model is correct 36.6\% of the time compared to 25\% by chance.
 
-                \item The model is far better at the extremes (56\% and 51\% correct) than the middle quartiles. Perhaps since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
+                \item The model is far better at the extremes (59\% and 56\% correct) than the middle quartiles. Perhaps since the variables mostly change gradually with elo (e.g. game length), games only look clearly different at the two ends of the scale, so the model rarely predicts the middle quartiles.
 
-                \item Opening group alone (32.2\%) and game length alone (31.3\%) carry most of the predictive power, roughly equally given the small test set. Game length matches the finding in Section 3.1 that higher elo games are longer, and opening group matches Section 3.3, while who won is no better than chance (23.7\%).
+                \item Length \& tactics (33.3\%) and opening group (32.8\%) carry most of the predictive power, with game length alone at 31.1\%. Game length matches the finding in Section 3.1 that higher elo games are longer, and opening group matches Section 3.3, while who won is no better than chance (25.0\%). Using blitz games only, accuracy is unchanged (36.7\%), so the model isn't just picking up time control.
             \end{itemize}
 
     \section{Conclusion}
@@ -262,12 +247,12 @@
             Within the sampled lichess games from January 2025:
             \begin{itemize}
                 \item Higher rated games are longer on average, and higher rated players more often choose openings such as the Sicilian Defense, while lower rated players more often play symmetrical 1.e4 e5 openings.
-                \item Simple game variables carry some information about elo. Opening group and game length are the strongest single predictors, and combining all variables adds a small improvement. However, accuracy (36.4\% vs 25\% chance) is too low to reliably estimate an individual game's elo, and is mostly limited to telling apart the lowest and highest quartiles.
+                \item Simple game variables carry some information about elo. Game length with tactics counts, and opening group, are the strongest predictors, and combining all variables adds a small improvement. However, accuracy (36.6\% vs 25\% chance) is too low to reliably estimate an individual game's elo, and is mostly limited to telling apart the lowest and highest quartiles.
             \end{itemize}
 
             Limitations and future work:
             \begin{itemize}
-                \item ELO isn't directly comparable between time controls, since each time control has its own pool of players, and how much thinking time each game allows changes the quality of play. Time control may also influence game length and termination type, so it could be confounding some of the results above. Controlling for time control (e.g. analysing a single time control) would be a natural next step.
+                \item ELO isn't directly comparable between time controls, since each time control has its own pool of players, and how much thinking time each game allows changes the quality of play. Time control may also influence game length and termination type, so it could be confounding some of the results above. The blitz only check suggests it doesn't explain the logistic regression, but the heatmap and opening comparisons haven't been controlled for it yet.
                 \item The relationships found are correlations within one month of one website, so may not generalise to other platforms or over the board play.
             \end{itemize}
     \bibliographystyle{plain}
