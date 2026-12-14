@@ -1,0 +1,9 @@
+Step,Remaining,Removed,Removed %
+Raw sample,1440000,0,0.0
+Duplicate games,1440000,0,0.0
+Bot games,1437400,2600,0.18
+Non-standard time control,1436001,1399,0.1
+Abandoned / rules infraction,1430371,5630,0.39
+Unparseable move text,1430366,5,0.0
+Shorter than 10 plies,1415682,14684,1.02
+Elo gap over 400,1388247,27435,1.91

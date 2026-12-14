@@ -12,6 +12,8 @@ import collect_data;
 
 WRITE_PATH: str = "data/games_clean.parquet"
 COUNTS_PATH: str = "data/cleaning_counts.csv"
+SMALL_PATH: str = "data/games_clean_small.parquet"   # the full file is too big for github, so this sample is committed instead
+SMALL_FRAC: float = 0.1
 
 MIN_PLIES: int = 10        # games shorter than 5 moves each are mostly disconnects / instant resigns
 MAX_ELO_GAP: int = 400     # above this the average elo doesn't describe either player well
@@ -178,6 +180,12 @@ def counts_table(counts: dict[str, int]) -> pd.DataFrame:
         "Removed %": (removed / remaining.iloc[0] * 100).round(2),
     })
 
+def write_small_sample() -> None:
+    """ random sample of the cleaned games, kept in their original order, so the notebooks can be run without the full file """
+    table = pd.read_parquet(WRITE_PATH)
+    table = table.sample(frac=SMALL_FRAC, random_state=0).sort_index()
+    table.to_parquet(SMALL_PATH, schema=CLEAN_SCHEMA, compression="zstd", index=False)
+
 if __name__ == "__main__":
     counts: dict[str, int] = {}
     with pq.ParquetWriter(WRITE_PATH, schema = CLEAN_SCHEMA, compression="zstd") as writer:
@@ -186,3 +194,4 @@ if __name__ == "__main__":
             # rewritten every batch so the counts so far survive if the download dies part way
             counts_table(counts).to_csv(COUNTS_PATH, index_label="Step")
     print(counts_table(counts).to_string())
+    write_small_sample()

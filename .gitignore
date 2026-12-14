@@ -2,10 +2,16 @@
 .vscode
 __pycache__
 hf_token.py
-data
-report.aux
+
+# only the small sample, the cleaning counts and the raw test sample are committed,
+# games_clean.parquet is ~200MB which is too big for github
+data/*
+!data/games_clean_small.parquet
+!data/cleaning_counts.csv
+!data/test_raw.parquet
+
+report/report.aux
 report/report.fdb_latexmk
-.gitignore
 report/report.fls
 report/report.log
 report/report.out
