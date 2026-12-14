@@ -3,8 +3,7 @@
 \bibitem{glicko2}
 Mark~E. Glickman.
 \newblock Example of the {Glicko-2} system.
-\newblock Boston University, \url{http://www.glicko.net/glicko/glicko2.pdf},
-  2013.
+\newblock Boston University, \url{http://www.glicko.net/glicko/glicko2.pdf}, 2013.
 
 \bibitem{lichessdb}
 {Lichess}.
@@ -15,8 +14,7 @@ Mark~E. Glickman.
 \bibitem{huggingface}
 {Lichess}.
 \newblock Lichess standard chess games ({Hugging Face} mirror).
-\newblock \url{https://huggingface.co/datasets/Lichess/standard-chess-games},
-  2026.
+\newblock \url{https://huggingface.co/datasets/Lichess/standard-chess-games}, 2026.
 \newblock Accessed December 2026.
 
 \end{thebibliography}

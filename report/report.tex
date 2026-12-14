@@ -72,7 +72,7 @@
             \end{tabular}
         \end{table}
 
-        The other steps reformat rather than remove games: the move sequence is extracted from the portable game notation, the opening is split into opening and variation, the time control into base and increment (plus a speed category using Lichess's own formula), and the result into binary columns. Validating every parsed move against chess notation found two parsing bugs, which were then fixed: \texttt{??} annotations were left on moves, and games with no moves had their result (e.g. \texttt{0-1}) parsed as a move. After cleaning, the only missing values are opening variations (32.5\%, not every opening has a named variation), player titles (99.5\%, most players are untitled) and engine evaluations (90.5\%, not used).
+        Other steps reformat rather than remove games: the move sequence is extracted from the portable game notation, the opening is split into opening and variation, the time control into base and increment (plus a speed category using Lichess's own formula), and the result into binary columns for ease of use later. After cleaning, the only missing values are opening variations (32.5\%, not every opening has a named variation), player titles, since most players are untitled, and engine evaluations.
 
     \subsection{Dataset Familiarisation}
         \begin{figure}[!htb]
@@ -135,14 +135,14 @@
     \section{Can a Game's Elo be Predicted from How it was Played?}
 
         \subsection{Variables Dimension Reduction With T-SNE}
-            The T-SNE graph was produced with the variables: Move Count, Capture Count, Check Count, White Won, Castling (king/queen side), Termination type and ECO group (first two characters, e.g. 'B2'). The count variables were normalised, and the categorical variables were one-hot encoded. Since T-SNE is slow to compute, a random subsample of $8{,}000$ games was used. It has been coloured by the game's average Elo, split into 5 evenly sized bands (quintiles), and only the lowest, middle and highest bands are shown, to compare the extremes with the average.
-
             \begin{figure}[!htb]
                 \centering
                 \includegraphics[width=0.65\textwidth]{../graphs/fig6.png}
                 \caption{T-SNE Elo Coloured Graphs}
                 \label{fig:fig4}
             \end{figure}
+
+            The T-SNE graph was produced with the variables: Move Count, Capture Count, Check Count, White Won, Castling (king/queen side), Termination type and ECO group (first two characters, e.g. 'B2'). The count variables were normalised, and the categorical variables were one-hot encoded. Since T-SNE is slow to compute, a random subsample of $8{,}000$ games was used. It has been coloured by the game's average Elo, split into 5 evenly sized bands (quintiles), and only the lowest, middle and highest bands are shown, to compare the extremes with the average.
 
             In Figure~\ref{fig:fig4}, it's expected that each graph shows the same general structure, since each game at any Elo could reasonably have any combination of the variables listed above, and the 'islands' are likely produced by binary variables like castling. What's interesting is the density: the points in the low Elo graph appear more concentrated in some arms than in the high Elo graph. This suggests the variables carry some information about Elo, though T-SNE alone can't tell us how much, so this is tested directly below.
 
