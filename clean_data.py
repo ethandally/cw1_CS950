@@ -7,7 +7,6 @@ import collect_data;
 
 """
 - we use the dataset iterator from collect_data to additively write to the write path
-
 - it dosent continue from the spot where you left off at the moment
 """
 
@@ -167,7 +166,6 @@ def clean(table: pd.DataFrame, counts: dict[str, int]) -> pd.DataFrame:
         'MoveList',
         'EvalList'
     ]]
-
     return table
 
 def counts_table(counts: dict[str, int]) -> pd.DataFrame:
@@ -187,5 +185,4 @@ if __name__ == "__main__":
             writer.write_table(pa.Table.from_pandas(clean(df, counts), schema=CLEAN_SCHEMA, preserve_index=False))
             # rewritten every batch so the counts so far survive if the download dies part way
             counts_table(counts).to_csv(COUNTS_PATH, index_label="Step")
-
     print(counts_table(counts).to_string())

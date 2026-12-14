@@ -19,7 +19,6 @@ millions of rows makes that task surprisingly hard
 """
 
 MONTH, YEAR = 1, 2025
-
 WRITE_PATH: str = "data/test_raw.parquet"
 
 def get_data_iterator() -> IterableDataset:

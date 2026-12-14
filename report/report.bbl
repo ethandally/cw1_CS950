@@ -1,5 +1,10 @@
 \begin{thebibliography}{1}
 
+\bibitem{glicko2}
+Mark~E. Glickman.
+\newblock Example of the {Glicko-2} system.
+\newblock Boston University, 2013.
+
 \bibitem{lichessdb}
 {Lichess}.
 \newblock Lichess open database, 2026.
